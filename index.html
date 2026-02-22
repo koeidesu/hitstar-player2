@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Spotify QR Scanner - Center UI</title>
+<script src="https://unpkg.com/html5-qrcode"></script>
+<style>
+    body { background: #121212; color: #fff; font-family: sans-serif; text-align: center; margin: 0; display: flex; flex-direction: column; justify-content: center; min-height: 100vh; overflow: hidden; }
+    
+    .view { display: none; padding: 20px; }
+    #scan-view { display: block; }
+    #reader { width: 100%; max-width: 350px; margin: 0 auto; border-radius: 15px; overflow: hidden; border: 2px solid #333; background: #000; min-height: 250px; }
+    #scan-btn { margin-top: 20px; background: #1DB954; color: white; border: none; padding: 15px 40px; border-radius: 30px; font-weight: bold; cursor: pointer; }
+
+    .player-window { position: relative; width: 100%; max-width: 500px; height: 152px; margin: 0 auto; border-radius: 12px; overflow: hidden; background: #181818; }
+
+    /* マスク層 */
+    #total-mask {
+        position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 20; background: #181818;
+        display: flex; flex-direction: column; align-items: center; justify-content: center; 
+        pointer-events: none; transition: all 0.5s ease;
+        clip-path: polygon(0% 0%, 100% 0%, 100% 55%, 72% 55%, 72% 100%, 0% 100%);
+    }
+    #total-mask.blinded { clip-path: polygon(0% 0%, 100% 0%, 100% 100%, 0% 100%) !important; background: #000 !important; }
+
+    /* 【改良】中央付近に配置したリセットボタン */
+    #always-reset-btn {
+        margin-top: 20px; 
+        background: #1DB954; 
+        color: white; 
+        border: none;
+        padding: 12px 30px; 
+        border-radius: 25px; 
+        font-weight: bold; 
+        cursor: pointer; 
+        z-index: 50;
+        box-shadow: 0 4px 15px rgba(0,0,0,0.4);
+        display: inline-block;
+    }
+
+    .sprite-text { color: #1DB954; font-size: 11px; letter-spacing: 3px; border: 1px solid #1DB954; padding: 5px 15px; margin-right: 20%; margin-bottom: 10px; }
+</style>
+</head>
+<body>
+
+<div id="scan-view" class="view">
+    <div id="reader"></div>
+    <button id="scan-btn" onclick="startCamera()">スキャンを開始</button>
+</div>
+
+<div id="play-view" class="view">
+    <div class="player-window" onmousedown="startHideTimer()" ontouchstart="startHideTimer()">
+        <div id="total-mask">
+            <div id="mask-content" class="sprite-text">READY</div>
+        </div>
+        <div id="player-container"></div>
+    </div>
+    
+    <div style="margin-top: 30px;">
+        <button id="always-reset-btn" onclick="backToScan()">次の曲をスキャン</button>
+    </div>
+</div>
+
+<script>
+let html5QrCode;
+let isPlaying = false;
+
+async function startCamera() {
+    try {
+        if (!html5QrCode) {
+            html5QrCode = new Html5Qrcode("reader");
+        }
+        document.getElementById("scan-btn").style.display = "none";
+        await html5QrCode.start({ facingMode: "environment" }, { fps: 10, qrbox: 250 }, onScan);
+    } catch (err) {
+        alert("カメラを許可してください");
+    }
+}
+
+async function onScan(text) {
+    const match = text.match(/track[/:]([a-zA-Z0-9]+)/);
+    if (!match) return;
+    const trackId = match[1];
+
+    if (html5QrCode) {
+        await html5QrCode.pause(true); 
+    }
+
+    document.getElementById("scan-view").style.display = "none";
+    document.getElementById("play-view").style.display = "block";
+
+    const container = document.getElementById("player-container");
+    // 再生ボタン表示の安定性を高めるURL形式
+    container.innerHTML = '<iframe src="https://open.spotify.com/embed/track/' + trackId + '?utm_source=generator&theme=0" width="100%" height="152" frameBorder="0" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" style="border-radius:12px;"></iframe>';
+}
+
+function startHideTimer() {
+    if (isPlaying) return;
+    isPlaying = true;
+    const mask = document.getElementById("total-mask");
+    setTimeout(() => {
+        mask.classList.add('blinded');
+        document.getElementById("mask-content").innerText = "PLAYING...";
+    }, 500);
+
+    setTimeout(() => {
+        mask.classList.remove('blinded');
+        document.getElementById("mask-content").innerText = "READY";
+        isPlaying = false;
+    }, 30000); 
+}
+
+async function backToScan() {
+    isPlaying = false;
+    document.getElementById("play-view").style.display = "none";
+    document.getElementById("player-container").innerHTML = ""; 
+    document.getElementById("total-mask").classList.remove('blinded');
+    document.getElementById("mask-content").innerText = "READY";
+    
+    document.getElementById("scan-view").style.display = "block";
+
+    if (html5QrCode) {
+        await html5QrCode.resume();
+    }
+}
+</script>
+</body>
+</html>
